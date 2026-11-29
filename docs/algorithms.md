@@ -18,7 +18,7 @@ Video → Tách khung hình → Phát hiện xe (YOLO) + Gán ID (ByteTrack)
 | 4 | `core/wrong_lane_detector.py` (`WrongLaneDetector`) | Xác nhận chuyển làn bị cấm qua nhiều khung hình |
 | 5 | `core/alert_manager.py` (`AlertManager`) | Lưu ảnh bằng chứng cho mỗi vi phạm |
 
-Hệ thống sử dụng YOLO, ByteTrack và OpenCV; làn đường được cấu hình thủ công theo polygon
+Hệ thống sử dụng YOLO11, ByteTrack và OpenCV; làn đường được cấu hình thủ công theo polygon
 (`configs/lanes_selected.json`), không tự động nhận dạng vạch kẻ đường.
 
 ## 2. Xử lý trong từng khung hình

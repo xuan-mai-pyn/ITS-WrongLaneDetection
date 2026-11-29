@@ -1,15 +1,14 @@
 # Mô hình sử dụng trong hệ thống
 
 Thư mục này mô tả các mô hình dùng để nhận diện phương tiện đi sai làn đường.
-Các mục có dấu **[CẦN ĐIỀN]** cần thay bằng thông tin thực tế của dự án.
 
 ## 1. Mô hình phát hiện phương tiện (YOLO)
 
 | Thông tin | Giá trị |
 |-----------|---------|
 | Họ mô hình | YOLO (Ultralytics) |
-| Phiên bản | **[CẦN ĐIỀN]** (ví dụ YOLOv8n) |
-| File trọng số | **[CẦN ĐIỀN]** (ví dụ `yolov8n.pt`) |
+| Phiên bản | YOLO11n |
+| File trọng số | `yolo11n.pt` |
 | Vị trí file | `models/weights/` (thư mục gốc dự án) |
 | Thiết bị chạy | CPU (không bắt buộc GPU) |
 | Mã nguồn sử dụng | `backend/core/detector.py` (lớp `YOLODetector`) |
@@ -30,12 +29,11 @@ kèm `track_id`. ID này là khóa để `WrongLaneDetector` theo dõi lịch s�
 
 ## 3. Cách chuẩn bị trọng số
 
-1. Tải file trọng số YOLO và đặt vào `models/weights/`.
-2. Kiểm tra đường dẫn trọng số trong cấu hình/khởi tạo của `YOLODetector`.
+1. File trọng số YOLO11n được đặt tại `models/weights/yolo11n.pt`.
+2. Có thể đặt `ITS_MODEL_PATH` trong `.env` để dùng file trọng số ở vị trí khác.
 3. Chạy backend (`scripts/run_backend.py`) và gọi thử `GET /api/videos` để kiểm tra.
 
-File trọng số có dung lượng lớn nên **không nên commit lên Git**; thêm `models/weights/` vào `.gitignore`
-nếu chưa có và chia sẻ file qua kênh chung của nhóm.
+Nếu file trọng số bị thiếu, hệ thống sẽ báo lỗi tác vụ rõ ràng.
 
 ## 4. Lưu ý
 
