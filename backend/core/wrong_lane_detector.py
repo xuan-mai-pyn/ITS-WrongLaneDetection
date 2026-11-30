@@ -1,5 +1,6 @@
-"""Rule-based, multi-frame confirmation for configured forbidden lane transitions."""
+"""Rule-based, multi-frame confirmation for configured lane restrictions."""
 
+from backend.models.lane import Lane
 from backend.models.violation import Violation
 
 
@@ -70,3 +71,54 @@ class WrongLaneDetector:
 
         self._states[track_id] = (lane_id, None, 0)
         return None
+
+
+class LaneRestrictionDetector:
+    """Confirm vehicles remain in lanes that do not allow their class."""
+
+    def __init__(self, confirm_frames: int = 8) -> None:
+        if confirm_frames < 1:
+            raise ValueError("confirm_frames must be at least 1.")
+        self.confirm_frames = confirm_frames
+        self._states: dict[int, tuple[str, str, int]] = {}
+        self._reported: set[tuple[int, str, str]] = set()
+
+    def update(
+        self,
+        track_id: int,
+        lane: Lane | None,
+        vehicle_type: str,
+        frame_index: int,
+        timestamp_seconds: float,
+    ) -> Violation | None:
+        """Return one violation after a disallowed vehicle persists in a lane."""
+        if (
+            lane is None
+            or lane.allowed_vehicle_types is None
+            or vehicle_type in lane.allowed_vehicle_types
+        ):
+            self._states.pop(track_id, None)
+            return None
+
+        previous = self._states.get(track_id)
+        if previous is not None and previous[:2] == (lane.id, vehicle_type):
+            count = previous[2] + 1
+        else:
+            count = 1
+        self._states[track_id] = (lane.id, vehicle_type, count)
+
+        key = (track_id, lane.id, vehicle_type)
+        if count < self.confirm_frames or key in self._reported:
+            return None
+
+        self._reported.add(key)
+        return Violation(
+            track_id=track_id,
+            violation_type="vehicle_in_wrong_lane",
+            source_lane=lane.id,
+            destination_lane=lane.id,
+            lane_id=lane.id,
+            vehicle_type=vehicle_type,
+            frame_index=frame_index,
+            timestamp_seconds=timestamp_seconds,
+        )

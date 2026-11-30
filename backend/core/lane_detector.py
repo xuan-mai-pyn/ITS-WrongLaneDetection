@@ -9,8 +9,13 @@ from backend.models.lane import Lane
 class LaneDetector:
     """Assign image points to explicitly configured lane polygons."""
 
-    def __init__(self, lanes: list[Lane] | None = None) -> None:
+    def __init__(
+        self,
+        lanes: list[Lane] | None = None,
+        forbidden_transitions: set[tuple[str, str]] | None = None,
+    ) -> None:
         self.lanes = lanes or []
+        self.forbidden_transitions = forbidden_transitions or set()
 
     @classmethod
     def from_json(cls, path: Path | None) -> "LaneDetector":
@@ -22,11 +27,31 @@ class LaneDetector:
         raw_lanes = payload.get("lanes")
         if not isinstance(raw_lanes, list):
             raise ValueError("Lane configuration must contain a 'lanes' array.")
-        return cls([Lane.model_validate(item) for item in raw_lanes])
+
+        forbidden_transitions: set[tuple[str, str]] = set()
+        for transition in payload.get("forbidden_transitions", []):
+            if not isinstance(transition, list) or len(transition) != 2:
+                raise ValueError(
+                    "Each forbidden transition must be a "
+                    "[source_lane, destination_lane] pair."
+                )
+            forbidden_transitions.add(
+                (str(transition[0]), str(transition[1]))
+            )
+
+        return cls(
+            [Lane.model_validate(item) for item in raw_lanes],
+            forbidden_transitions,
+        )
 
     def lane_at(self, point: tuple[float, float]) -> str | None:
         """Return the first lane containing the image point, if any."""
+        lane = self.lane_for(point)
+        return lane.id if lane is not None else None
+
+    def lane_for(self, point: tuple[float, float]) -> Lane | None:
+        """Return the first configured lane containing the image point."""
         for lane in self.lanes:
             if lane.contains(point):
-                return lane.id
+                return lane
         return None

@@ -68,6 +68,14 @@ class VehicleDetectionRead(BaseModel):
         description="Trang thai phat hien vi pham",
     )
 
+    violation_type: Literal[
+        "forbidden_transition",
+        "vehicle_in_wrong_lane",
+    ] | None = Field(
+        default=None,
+        description="Loại vi phạm đã xác nhận gần nhất.",
+    )
+
     source_lane: str | None = Field(
         default=None,
         description="Lan duong truoc khi chuyen lan vi pham",

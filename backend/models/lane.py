@@ -1,11 +1,16 @@
 """Configured lane polygon model."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+VehicleType = Literal["car", "motorcycle", "bus", "truck"]
 
 
 class Lane(BaseModel):
     id: str = Field(min_length=1)
     polygon: list[tuple[float, float]] = Field(min_length=3)
+    allowed_vehicle_types: set[VehicleType] | None = None
 
     def contains(self, point: tuple[float, float]) -> bool:
         """Use a ray-casting point-in-polygon test in image coordinates."""

@@ -12,7 +12,10 @@ from backend.core.alert_manager import AlertManager
 from backend.core.detector import YOLODetector
 from backend.core.lane_detector import LaneDetector
 from backend.core.tracker import VehicleTracker
-from backend.core.wrong_lane_detector import WrongLaneDetector
+from backend.core.wrong_lane_detector import (
+    LaneRestrictionDetector,
+    WrongLaneDetector,
+)
 from backend.models.violation import Violation
 from backend.utils.file_handler import ensure_parent
 from backend.utils.image_utils import vehicle_foot_point
@@ -32,6 +35,9 @@ class VideoProcessor:
         self.tracker = VehicleTracker(detector)
         self.lane_detector = lane_detector
         self.wrong_lane_detector = wrong_lane_detector
+        self.lane_restriction_detector = LaneRestrictionDetector(
+            wrong_lane_detector.confirm_frames
+        )
         self.alert_manager = alert_manager
 
     def process(
@@ -39,8 +45,10 @@ class VideoProcessor:
         input_path: Path,
         output_path: Path,
         progress_callback: Callable[[int, int], None] | None = None,
+        display_window: bool = False,
+        window_name: str = "ITS Video Detection",
     ) -> dict[str, Any]:
-        """Process a video; progress_callback receives (percent, frame index)."""
+        """Process a video; optionally display annotated frames in a GUI window."""
         import cv2
 
         capture = cv2.VideoCapture(str(input_path))
@@ -78,13 +86,19 @@ class VideoProcessor:
         started = perf_counter()
         frame_index = 0
         last_progress = -1
+        window_created = False
 
         vehicle_ids: set[int] = set()
         vehicle_classes: dict[int, str] = {}
         vehicle_data: dict[int, dict[str, Any]] = {}
         violations: list[Violation] = []
+        confirmed_lane_restrictions: set[tuple[int, str, str]] = set()
 
         try:
+            if display_window:
+                cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
+                window_created = True
+
             while True:
                 ok, frame = capture.read()
                 if not ok:
@@ -134,36 +148,49 @@ class VideoProcessor:
                         track_id = vehicle.track_id
 
                         vehicle_ids.add(track_id)
-                        vehicle_classes.setdefault(
+                        vehicle_type = vehicle_classes.setdefault(
                             track_id,
                             vehicle.label,
                         )
 
                         label = (
-                            f"ID {track_id} | {label}"
+                            f"ID {track_id} | {vehicle_type} "
+                            f"{vehicle.confidence:.2f}"
                         )
 
                         # Determine the current lane.
-                        lane_id = self.lane_detector.lane_at(
+                        lane = self.lane_detector.lane_for(
                             vehicle_foot_point(vehicle)
                         )
+                        lane_id = lane.id if lane is not None else None
+                        label += f" | {lane_id or 'lane unknown'}"
 
                         # Check forbidden lane transitions.
                         # Always use the actual lane result of this frame.
-                        violation = self.wrong_lane_detector.update(
-                            track_id,
-                            lane_id,
-                            frame_index,
-                            timestamp,
-                        )
+                        detected_violations = [
+                            self.wrong_lane_detector.update(
+                                track_id,
+                                lane_id,
+                                frame_index,
+                                timestamp,
+                            ),
+                            self.lane_restriction_detector.update(
+                                track_id,
+                                lane,
+                                vehicle_type,
+                                frame_index,
+                                timestamp,
+                            ),
+                        ]
 
                         # TASK 22: Store vehicle recognition data.
                         if track_id not in vehicle_data:
                             vehicle_data[track_id] = {
                                 "track_id": track_id,
-                                "vehicle_type": vehicle.label,
+                                "vehicle_type": vehicle_type,
                                 "lane_id": lane_id,
                                 "violation_status": "not_detected",
+                                "violation_type": None,
                                 "source_lane": None,
                                 "destination_lane": None,
                                 "frame_index": frame_index,
@@ -183,10 +210,16 @@ class VideoProcessor:
                             )
 
                         # Update the violation status.
-                        if violation is not None:
+                        for violation in detected_violations:
+                            if violation is None:
+                                continue
+
                             vehicle_data[track_id][
                                 "violation_status"
                             ] = "detected"
+                            vehicle_data[track_id][
+                                "violation_type"
+                            ] = violation.violation_type
 
                             vehicle_data[track_id][
                                 "source_lane"
@@ -199,9 +232,24 @@ class VideoProcessor:
                             violations.append(violation)
 
                             color = (0, 0, 255)
-                            label = (
-                                f"WRONG LANE | ID {track_id}"
-                            )
+                            if violation.violation_type == "vehicle_in_wrong_lane":
+                                if (
+                                    violation.lane_id is not None
+                                    and violation.vehicle_type is not None
+                                ):
+                                    confirmed_lane_restrictions.add(
+                                        (
+                                            track_id,
+                                            violation.lane_id,
+                                            violation.vehicle_type,
+                                        )
+                                    )
+                                label = (
+                                    f"WRONG LANE | {vehicle_type} in "
+                                    f"{violation.lane_id} | ID {track_id}"
+                                )
+                            else:
+                                label = f"WRONG LANE | ID {track_id}"
 
                             evidence_path = (
                                 self.alert_manager.save_evidence(
@@ -214,6 +262,23 @@ class VideoProcessor:
                                 violation.evidence_path = str(
                                     evidence_path
                                 )
+
+                        if (
+                            lane is not None
+                            and lane.allowed_vehicle_types is not None
+                            and vehicle_type not in lane.allowed_vehicle_types
+                            and (
+                                track_id,
+                                lane.id,
+                                vehicle_type,
+                            )
+                            in confirmed_lane_restrictions
+                        ):
+                            color = (0, 0, 255)
+                            label = (
+                                f"WRONG LANE | {vehicle_type} in "
+                                f"{lane.id} | ID {track_id}"
+                            )
 
                     cv2.rectangle(
                         frame,
@@ -235,6 +300,12 @@ class VideoProcessor:
 
                 writer.write(frame)
 
+                if display_window:
+                    cv2.imshow(window_name, frame)
+                    delay_ms = max(1, round(1000 / fps))
+                    if cv2.waitKey(delay_ms) & 0xFF in (ord("q"), 27):
+                        break
+
                 if progress_callback and total_frames > 0:
                     progress = min(
                         int(frame_index * 100 / total_frames),
@@ -251,6 +322,8 @@ class VideoProcessor:
         finally:
             capture.release()
             writer.release()
+            if window_created:
+                cv2.destroyWindow(window_name)
 
         if frame_index == 0:
             raise ValueError(
@@ -260,6 +333,14 @@ class VideoProcessor:
         elapsed = perf_counter() - started
 
         warnings: list[str] = []
+        has_vehicle_class_rules = any(
+            lane.allowed_vehicle_types is not None
+            for lane in self.lane_detector.lanes
+        )
+        has_lane_rules = (
+            bool(self.wrong_lane_detector.forbidden_transitions)
+            or has_vehicle_class_rules
+        )
 
         if not self.lane_detector.lanes:
             warnings.append(
@@ -267,9 +348,9 @@ class VideoProcessor:
                 "wrong-lane behavior was not evaluated."
             )
 
-        elif not self.wrong_lane_detector.forbidden_transitions:
+        elif not has_lane_rules:
             warnings.append(
-                "No forbidden lane transitions were configured; "
+                "No lane restrictions were configured; "
                 "wrong-lane behavior was not evaluated."
             )
 
@@ -285,7 +366,7 @@ class VideoProcessor:
                 "configured_lane_rules"
                 if (
                     self.lane_detector.lanes
-                    and self.wrong_lane_detector.forbidden_transitions
+                    and has_lane_rules
                 )
                 else "detection_only"
             ),

@@ -153,16 +153,20 @@ class Repository:
         with connect(self.database_path) as connection:
             connection.executemany(
                 """INSERT INTO violations (
-                       task_id, video_id, track_id, source_lane, destination_lane,
+                       task_id, video_id, track_id, violation_type,
+                       source_lane, destination_lane, lane_id, vehicle_type,
                        frame_index, timestamp_seconds, detected_at, evidence_path
-                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [
                     (
                         task_id,
                         video_id,
                         item.track_id,
+                        item.violation_type,
                         item.source_lane,
                         item.destination_lane,
+                        item.lane_id,
+                        item.vehicle_type,
                         item.frame_index,
                         item.timestamp_seconds,
                         item.detected_at.isoformat(),

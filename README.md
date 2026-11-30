@@ -2,15 +2,15 @@
 
 ## Project Overview
 
-ITS Wrong-Lane Detection is a student-friendly starter project for analyzing traffic videos with Python, FastAPI, OpenCV, and Ultralytics YOLO. It provides a REST API and a plain HTML/CSS/JavaScript dashboard for uploading videos, tracking processing tasks, and reviewing results.
+ITS Wrong-Lane Detection is a student-friendly starter project for analyzing traffic videos with Python, FastAPI, OpenCV, and Ultralytics YOLO. It provides a REST API and a local OpenCV window for analyzing one configured video.
 
-This repository is a foundation, not a finished traffic-enforcement system. Vehicle detection requires a locally supplied YOLO weights file. Lane polygons and forbidden lane transitions must be configured for the camera view. No model weights, traffic videos, datasets, or measured results are included.
+This repository is a foundation, not a finished traffic-enforcement system. Vehicle detection requires local YOLO weights. The single-video runner expects its MP4 under `storage/uploads/`; lane polygons and forbidden transitions must be configured for the camera view. No labeled training datasets or measured results are included.
 
 ## Project Objectives
 
 - Organize an extensible video-analysis backend into detector, tracker, lane, violation, service, and persistence modules.
 - Provide validated API endpoints and persist uploaded videos, task state, and recorded violations in SQLite.
-- Provide a browser dashboard for uploads, task progress, history, and statistics.
+- Provide a local annotated-video viewer for the configured video.
 - Make unconfigured capabilities and failed processing tasks visible rather than presenting fabricated results.
 
 ## Technologies Used
@@ -24,7 +24,7 @@ This repository is a foundation, not a finished traffic-enforcement system. Vehi
 
 ## System Architecture
 
-The browser calls the FastAPI REST API. API routes validate requests and delegate file handling and task orchestration to services. SQLite stores video, task, and violation metadata. A background task composes the YOLO detector, ByteTrack adapter, lane configuration, wrong-lane rule checker, and video processor. The dashboard reads persisted API data and polls task status.
+FastAPI exposes the REST API for video, task, violation, and statistics data. SQLite stores video, task, and violation metadata. A background task composes the YOLO detector, ByteTrack adapter, lane configuration, wrong-lane rule checker, and video processor. The optional frontend source remains in the repository but is not served by the backend.
 
 The processing path is usable only when the dependencies, a local model weights file, and (for violation analysis) camera-specific lane/rule configuration are supplied. Without configured lanes, output is explicitly marked detection-only.
 
@@ -34,8 +34,8 @@ The processing path is usable only when the dependencies, a local model weights 
 - Persist video metadata, detection task progress, and violation records.
 - Start an asynchronous detection task and query its status and result.
 - Lazy-load a local YOLO model and use Ultralytics' ByteTrack tracker.
-- Configure lane polygons and forbidden lane transitions with a JSON file.
-- Serve dashboard, detection, history, and statistics pages without a frontend framework.
+- Configure lane polygons, allowed vehicle classes per lane, and forbidden lane transitions with a JSON file.
+- Display the annotated video in an OpenCV window using a dedicated Python command.
 - Return explicit task errors if processing prerequisites are unavailable.
 
 ## Project Structure
@@ -81,7 +81,15 @@ python scripts\setup_database.py
 python scripts\run_backend.py
 ```
 
-Open `http://127.0.0.1:8000/` for the dashboard and `http://127.0.0.1:8000/docs` for Swagger UI. The API health check is `GET /api/health`.
+The backend exposes Swagger UI at `http://127.0.0.1:8000/docs` and the health check at `GET /api/health`. The frontend is not served.
+
+To display the annotated video, run this command in a second terminal:
+
+```powershell
+python scripts\run_single_video.py
+```
+
+The script analyzes `C:\Users\khang\Downloads\traffic (1).mp4` using the polygons and vehicle rules in `configs/single_video_lanes.json`, then saves an annotated copy under `storage/processed/`. The current rules allow cars and trucks in the left lane and motorcycles in the middle and right lanes; buses are not allowed in any configured lane. These polygons are specific to this video's 886×502 frame and should be checked against the camera view. Press `q` or Escape in the video window to stop early.
 
 To run the unit tests:
 

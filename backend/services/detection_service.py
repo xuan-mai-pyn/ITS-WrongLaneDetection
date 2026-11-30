@@ -1,7 +1,6 @@
 
 """Asynchronous detection orchestration and task-state persistence."""
 
-import json
 import logging
 from uuid import uuid4
 
@@ -82,43 +81,12 @@ class DetectionService:
                 self.settings.lane_config_path
             )
 
-            # Load forbidden lane transitions.
-            forbidden_transitions: set[
-                tuple[str, str]
-            ] = set()
-
-            if self.settings.lane_config_path is not None:
-                config = json.loads(
-                    self.settings.lane_config_path.read_text(
-                        encoding="utf-8"
-                    )
-                )
-
-                for transition in config.get(
-                    "forbidden_transitions", []
-                ):
-                    if (
-                        not isinstance(transition, list)
-                        or len(transition) != 2
-                    ):
-                        raise ValueError(
-                            "Each forbidden transition must be a "
-                            "[source_lane, destination_lane] pair."
-                        )
-
-                    forbidden_transitions.add(
-                        (
-                            str(transition[0]),
-                            str(transition[1]),
-                        )
-                    )
-
             # Initialize video processing components.
             processor = VideoProcessor(
                 detector=detector,
                 lane_detector=lane_detector,
                 wrong_lane_detector=WrongLaneDetector(
-                    forbidden_transitions,
+                    lane_detector.forbidden_transitions,
                     confirm_frames=(
                         self.settings.violation_confirm_frames
                     ),

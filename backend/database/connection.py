@@ -36,8 +36,11 @@ CREATE TABLE IF NOT EXISTS violations (
     task_id TEXT NOT NULL REFERENCES detection_tasks(id),
     video_id TEXT NOT NULL REFERENCES videos(id),
     track_id INTEGER NOT NULL,
+    violation_type TEXT NOT NULL DEFAULT 'forbidden_transition',
     source_lane TEXT NOT NULL,
     destination_lane TEXT NOT NULL,
+    lane_id TEXT,
+    vehicle_type TEXT,
     frame_index INTEGER NOT NULL,
     timestamp_seconds REAL NOT NULL,
     detected_at TEXT NOT NULL,
@@ -76,4 +79,23 @@ def initialize_database(database_path: Path) -> None:
         if "vehicle_type_counts_json" not in video_columns:
             connection.execute(
                 "ALTER TABLE videos ADD COLUMN vehicle_type_counts_json TEXT NOT NULL DEFAULT '{}'"
+            )
+        violation_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(violations)"
+            ).fetchall()
+        }
+        if "violation_type" not in violation_columns:
+            connection.execute(
+                "ALTER TABLE violations ADD COLUMN violation_type "
+                "TEXT NOT NULL DEFAULT 'forbidden_transition'"
+            )
+        if "lane_id" not in violation_columns:
+            connection.execute(
+                "ALTER TABLE violations ADD COLUMN lane_id TEXT"
+            )
+        if "vehicle_type" not in violation_columns:
+            connection.execute(
+                "ALTER TABLE violations ADD COLUMN vehicle_type TEXT"
             )

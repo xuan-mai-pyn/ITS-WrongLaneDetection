@@ -15,11 +15,12 @@ Video → Tách khung hình → Phát hiện xe (YOLO) + Gán ID (ByteTrack)
 | 1 | `core/video_processor.py` (`VideoProcessor`) | Đọc video, xử lý từng khung hình, vẽ kết quả, xuất video và tổng hợp kết quả |
 | 2 | `core/tracker.py` (`VehicleTracker`, bọc `core/detector.py`) | YOLO phát hiện xe; ByteTrack gán và duy trì `track_id` |
 | 3 | `core/lane_detector.py` (`LaneDetector`) | Xác định làn của xe từ polygon làn cấu hình thủ công |
-| 4 | `core/wrong_lane_detector.py` (`WrongLaneDetector`) | Xác nhận chuyển làn bị cấm qua nhiều khung hình |
+| 4 | `core/wrong_lane_detector.py` (`WrongLaneDetector`, `LaneRestrictionDetector`) | Xác nhận chuyển làn bị cấm hoặc xe không đúng loại làn qua nhiều khung hình |
 | 5 | `core/alert_manager.py` (`AlertManager`) | Lưu ảnh bằng chứng cho mỗi vi phạm |
 
 Hệ thống sử dụng YOLO11, ByteTrack và OpenCV; làn đường được cấu hình thủ công theo polygon
-(`configs/lanes_selected.json`), không tự động nhận dạng vạch kẻ đường.
+(`configs/lanes_selected.json`), không tự động nhận dạng vạch kẻ đường. Mỗi polygon có thể
+khai báo `allowed_vehicle_types` (`car`, `motorcycle`, `bus`, `truck`) để hạn chế loại xe.
 
 ## 2. Xử lý trong từng khung hình
 
@@ -32,9 +33,10 @@ Với mỗi khung hình đọc được từ video, `VideoProcessor.process()` t
 4. Với mỗi xe có `track_id`:
    1. Lấy **điểm chân** của xe từ bounding box bằng `vehicle_foot_point()`
       (điểm tiếp xúc với mặt đường).
-   2. Gọi `LaneDetector.lane_at(điểm_chân)` để tìm làn chứa điểm này. Kết quả là
-      `lane_id`, hoặc `None` nếu điểm nằm ngoài mọi làn.
-   3. Gọi `WrongLaneDetector.update(track_id, lane_id, frame_index, timestamp)`.
+   2. Gọi `LaneDetector.lane_for(điểm_chân)` để tìm làn chứa điểm này. Kết quả là đối tượng
+      `Lane` (có ID và loại xe được phép), hoặc `None` nếu điểm nằm ngoài mọi làn.
+   3. Gọi `WrongLaneDetector.update(...)` để kiểm tra chuyển làn bị cấm và
+      `LaneRestrictionDetector.update(...)` để kiểm tra loại xe có được phép trên làn đó.
    4. Cập nhật dữ liệu nhận diện của xe (loại xe, làn gần nhất, trạng thái vi phạm).
    5. Nếu có vi phạm: đổi màu khung xe sang đỏ với nhãn `WRONG LANE`, lưu ảnh bằng chứng
       qua `AlertManager.save_evidence()`, ghi nhận vào danh sách vi phạm.
@@ -59,14 +61,20 @@ Cấu hình khi khởi tạo:
 - `confirm_frames` (mặc định 8, tối thiểu 1): số khung hình liên tiếp xe phải ở làn đích để xác nhận.
   Giá trị nhỏ hơn 1 sẽ gây `ValueError`.
 
-Nếu chưa có làn hoặc `forbidden_transitions` rỗng, hệ thống không đánh giá sai làn:
-kết quả có `analysis_scope = "detection_only"` kèm cảnh báo tương ứng.
+Nếu chưa có làn polygon hoặc không có cả `forbidden_transitions` lẫn
+`allowed_vehicle_types`, hệ thống không đánh giá sai làn: kết quả có
+`analysis_scope = "detection_only"` kèm cảnh báo tương ứng.
 
 ## 4. Quy tắc nhận diện
 
-Xe bị coi là đi sai làn khi **chuyển từ làn A sang làn B thuộc `forbidden_transitions`
-và ở lại làn B đủ `confirm_frames` khung hình**. Việc xác nhận nhiều khung hình giúp loại
-bỏ nhiễu do bounding box chạm mép làn hoặc xe chỉ lấn làn thoáng qua.
+Xe bị coi là đi sai làn nếu **chuyển từ làn A sang làn B thuộc `forbidden_transitions`
+và ở lại làn B đủ `confirm_frames` khung hình**, hoặc **loại xe không nằm trong
+`allowed_vehicle_types` của làn hiện tại đủ `confirm_frames` khung hình**. Việc xác nhận
+nhiều khung hình giúp loại bỏ nhiễu do bounding box chạm mép làn hoặc xe chỉ lấn làn thoáng qua.
+
+Với cấu hình `configs/single_video_lanes.json`, `lane_1` cho phép `car` và `truck`;
+`lane_2` và `lane_3` chỉ cho phép `motorcycle`. Do không có loại `bus` nào được khai báo
+trong các làn, xe buýt bị coi là không được phép ở cả ba làn.
 
 ### 4.1 Trạng thái lưu cho mỗi xe
 
@@ -126,7 +134,9 @@ update(track_id, lane_id, frame, time):
 ### 6.1 Đối tượng vi phạm
 
 Khi xác nhận vi phạm, `update()` trả về một `Violation` (`backend/models/violation.py`) gồm:
-`track_id`, `source_lane`, `destination_lane`, `frame_index`, `timestamp_seconds`.
+`violation_type`, `track_id`, `source_lane`, `destination_lane`, `lane_id`, `vehicle_type`,
+`frame_index`, `timestamp_seconds`. Vi phạm loại xe có `source_lane` và `destination_lane`
+cùng bằng làn hạn chế; `lane_id` và `vehicle_type` nêu rõ lý do.
 `frame_index` và `timestamp_seconds` là của **khung hình xác nhận** (khung thứ `confirm_frames`
 kể từ khi chuyển làn), không phải khung hình bắt đầu chuyển làn.
 Sau đó `VideoProcessor` bổ sung `evidence_path` (đường dẫn ảnh bằng chứng) nếu lưu được.
@@ -145,7 +155,7 @@ Sau đó `VideoProcessor` bổ sung `evidence_path` (đường dẫn ảnh bằn
 | `violations` | Chi tiết từng vi phạm |
 | `processing_seconds` | Thời gian xử lý (giây) |
 | `analysis_scope` | `configured_lane_rules` hoặc `detection_only` |
-| `warnings` | Cảnh báo cấu hình (thiếu làn, thiếu quy tắc chuyển làn cấm) |
+| `warnings` | Cảnh báo cấu hình (thiếu polygon làn hoặc thiếu quy tắc làn) |
 
 ### 6.3 Dữ liệu nhận diện của từng xe
 
@@ -157,7 +167,8 @@ Mỗi phần tử trong `vehicles` (schema `VehicleDetectionRead`) gồm:
 | `vehicle_type` | Loại xe |
 | `lane_id` | Làn hợp lệ gần nhất mà xe được quan sát (không bị ghi đè bởi `None`) |
 | `violation_status` | `detected` hoặc `not_detected` |
-| `source_lane`, `destination_lane` | Làn trước và sau khi chuyển làn vi phạm (nếu có) |
+| `violation_type` | `forbidden_transition` hoặc `vehicle_in_wrong_lane` gần nhất |
+| `source_lane`, `destination_lane` | Làn trước/sau của chuyển làn; với vi phạm loại xe, cả hai là làn bị hạn chế |
 | `frame_index`, `timestamp_seconds` | Khung hình và thời điểm xe được thấy gần nhất |
 
 Nếu một xe vi phạm nhiều cặp làn khác nhau, `source_lane` và `destination_lane` trong
@@ -169,6 +180,11 @@ Nếu một xe vi phạm nhiều cặp làn khác nhau, `source_lane` và `desti
 |---------|----------|-----------|
 | `confirm_frames` | 8 | Tăng: ít báo nhầm nhưng báo trễ hơn. Giảm: nhạy hơn nhưng dễ nhiễu |
 | `forbidden_transitions` | cấu hình | Xác định chuyển làn nào bị coi là vi phạm |
+| `allowed_vehicle_types` | tùy làn | Xác định loại xe được phép trên từng polygon; không khai báo nghĩa là không kiểm tra loại xe |
+
+`LaneRestrictionDetector` đếm liên tiếp theo cùng làn và cùng loại xe; ra khỏi làn hoặc gặp
+xe thuộc loại được phép sẽ xóa quá trình xác nhận đang chờ. Mỗi track/làn/loại xe chỉ được
+báo một lần.
 
 `confirm_frames` tính theo khung hình. Thời gian xác nhận tương ứng là `confirm_frames / fps`
 giây (ví dụ 8 khung ở 30 fps ≈ 0,27 giây).
