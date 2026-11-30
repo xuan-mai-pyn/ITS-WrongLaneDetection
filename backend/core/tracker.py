@@ -55,7 +55,7 @@ class VehicleTracker:
     def __init__(
         self,
         model: Any = None,
-        model_path: str = "yolov8n.pt",
+        model_path: str = "models/weights/yolo11n.pt",
         tracker_config: str = "bytetrack.yaml",
         conf: float = 0.3,
         iou: float = 0.5,
@@ -64,6 +64,7 @@ class VehicleTracker:
         max_missing_frames: int = 60,
         device: Optional[str] = None,
     ) -> None:
+        self._provided_model = model
         self._model = model
         self.model_path = model_path
         self.tracker_config = tracker_config
@@ -85,8 +86,11 @@ class VehicleTracker:
             self._model = YOLO(self.model_path)
         return self._model
 
-    def update(self, frame: Any) -> List[TrackedObject]:
+    def update(self, frame: Any) -> List[Any]:
         """Run detection + tracking on one frame (BGR numpy array)."""
+        if self._provided_model is not None:
+            return self._provided_model.track(frame)
+
         model = self._load_model()
         kwargs: Dict[str, Any] = dict(
             persist=True,

@@ -1,11 +1,12 @@
+
 """
-Định nghĩa cấu trúc dữ liệu (Schemas) liên quan đến Nhận diện (Detection) cho API.
+Dinh nghia cau truc du lieu (Schemas) lien quan den Nhan dien (Detection).
 
-Quy định cấu trúc dữ liệu API cho luồng xử lý nhận diện video:
-    - Yêu cầu bắt đầu tác vụ nhận diện (Start Task)
-    - Trạng thái và tiến trình thực hiện tác vụ (Task Status & Progress)
-    - Chi tiết kết quả tổng hợp sau khi xử lý xong (Task Result)
-
+Bao gom:
+- Yeu cau bat dau nhan dien video
+- Trang thai va tien do xu ly
+- Ket qua nhan dien phuong tien
+- Thong tin lan duong va vi pham
 """
 
 from __future__ import annotations
@@ -13,76 +14,158 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
-# ── Định nghĩa các trạng thái hợp lệ của một tác vụ nhận diện ──
-TaskStatus = Literal["queued", "running", "completed", "failed"]
+# Trang thai cua tac vu nhan dien
+TaskStatus = Literal[
+    "queued",
+    "running",
+    "completed",
+    "failed",
+]
 
 
 class DetectionStartRequest(BaseModel):
-    """
-    Yêu cầu bắt đầu tiến trình nhận diện cho một video đã tải lên.
-    """
+    """Yeu cau bat dau nhan dien video."""
+
     video_id: str = Field(
         ...,
         min_length=1,
-        description="Mã định danh (ID) của video cần xử lý nhận diện",
-        example="a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+        description="ID cua video can xu ly",
+        examples=["a1b2c3d4e5f67890"],
+    )
+
+
+# ==========================================
+# TASK 22: Thong tin nhan dien tung phuong tien
+# ==========================================
+
+class VehicleDetectionRead(BaseModel):
+    """Du lieu nhan dien cua mot phuong tien."""
+
+    track_id: int = Field(
+        ...,
+        description="ID theo doi cua phuong tien",
+    )
+
+    vehicle_type: str = Field(
+        ...,
+        description="Loai phuong tien: car, truck, bus...",
+    )
+
+    lane_id: str | None = Field(
+        default=None,
+        description="Lan duong duoc xac dinh gan nhat",
+    )
+
+    violation_status: Literal[
+        "detected",
+        "not_detected",
+    ] = Field(
+        default="not_detected",
+        description="Trang thai phat hien vi pham",
+    )
+
+    source_lane: str | None = Field(
+        default=None,
+        description="Lan duong truoc khi chuyen lan vi pham",
+    )
+
+    destination_lane: str | None = Field(
+        default=None,
+        description="Lan duong sau khi chuyen lan vi pham",
+    )
+
+    frame_index: int = Field(
+        ...,
+        ge=1,
+        description="So thu tu khung hinh gan nhat",
+    )
+
+    timestamp_seconds: float = Field(
+        ...,
+        ge=0,
+        description="Thoi diem xuat hien trong video (giay)",
     )
 
 
 class DetectionResultSummary(BaseModel):
     """
-    Cấu trúc chi tiết của trường `result` trả về khi tác vụ hoàn thành.
+    Ket qua tong hop sau khi xu ly video.
+
+    Bao gom thong ke, danh sach phuong tien
+    va danh sach vi pham.
     """
+
     model_config = ConfigDict(extra="allow")
 
     processed_frames: int = Field(
         ...,
         ge=0,
-        description="Số lượng khung hình đã xử lý",
+        description="So luong khung hinh da xu ly",
     )
+
     unique_tracked_vehicles: int = Field(
         ...,
         ge=0,
-        description="Tổng số phương tiện duy nhất theo dõi được",
+        description="Tong so phuong tien duy nhat",
     )
+
     vehicle_type_counts: dict[str, int] = Field(
         default_factory=dict,
-        description="Thống kê số lượng theo loại xe",
+        description="Thong ke so luong theo loai xe",
     )
+
+    # TASK 22: Danh sach du lieu tung phuong tien
+    vehicles: list[VehicleDetectionRead] = Field(
+        default_factory=list,
+        description="Danh sach phuong tien da nhan dien",
+    )
+
     violation_count: int = Field(
         default=0,
         ge=0,
-        description="Số lượng vi phạm phát hiện được",
+        description="So luong vi pham phat hien duoc",
     )
+
     processing_seconds: float = Field(
         ...,
         ge=0,
-        description="Thời gian xử lý tính bằng giây",
+        description="Thoi gian xu ly tinh bang giay",
     )
+
     analysis_scope: str = Field(
         ...,
-        description="Phạm vi phân tích: configured_lane_rules hoặc detection_only",
+        description=(
+            "Pham vi phan tich: "
+            "configured_lane_rules hoac detection_only"
+        ),
     )
+
     warnings: list[str] = Field(
         default_factory=list,
-        description="Danh sách cảnh báo phát sinh trong quá trình xử lý",
+        description="Danh sach canh bao",
     )
+
     violations: list[dict[str, Any]] = Field(
         default_factory=list,
-        description="Danh sách thông tin chi tiết từng vụ vi phạm",
+        description="Danh sach chi tiet cac vu vi pham",
     )
 
 
 class DetectionTaskRead(BaseModel):
     """
-    Thông tin trạng thái và kết quả của tác vụ nhận diện.
+    Thong tin trang thai va ket qua tac vu nhan dien.
 
-    Được Frontend sử dụng để hiển thị thanh tiến trình (progress bar),
-    số khung hình đang xử lý và nhận link video kết quả sau khi hoàn thành.
+    Frontend su dung de hien thi:
+    - Tien do xu ly
+    - So khung hinh
+    - Ket qua nhan dien
+    - Video sau khi xu ly
     """
+
     model_config = ConfigDict(
         from_attributes=True,
         json_schema_extra={
@@ -95,11 +178,42 @@ class DetectionTaskRead(BaseModel):
                 "error": None,
                 "result": {
                     "processed_frames": 450,
-                    "unique_tracked_vehicles": 48,
-                    "violation_count": 3,
+                    "unique_tracked_vehicles": 2,
+                    "vehicle_type_counts": {
+                        "car": 1,
+                        "truck": 1,
+                    },
+                    "vehicles": [
+                        {
+                            "track_id": 10,
+                            "vehicle_type": "car",
+                            "lane_id": "lane_3",
+                            "violation_status": "detected",
+                            "source_lane": "lane_2",
+                            "destination_lane": "lane_3",
+                            "frame_index": 16,
+                            "timestamp_seconds": 0.64,
+                        },
+                        {
+                            "track_id": 11,
+                            "vehicle_type": "truck",
+                            "lane_id": "lane_1",
+                            "violation_status": "not_detected",
+                            "source_lane": None,
+                            "destination_lane": None,
+                            "frame_index": 30,
+                            "timestamp_seconds": 1.2,
+                        },
+                    ],
+                    "violation_count": 1,
+                    "processing_seconds": 15.5,
                     "analysis_scope": "configured_lane_rules",
+                    "warnings": [],
+                    "violations": [],
                 },
-                "video_url": "/api/detection/task-uuid-1234/video",
+                "video_url": (
+                    "/api/detection/task-uuid-1234/video"
+                ),
                 "created_at": "2026-11-15T09:00:00Z",
                 "updated_at": "2026-11-15T09:00:15Z",
             }
@@ -108,49 +222,59 @@ class DetectionTaskRead(BaseModel):
 
     id: str = Field(
         ...,
-        description="Mã định danh duy nhất (UUID) của tác vụ nhận diện",
+        description="ID duy nhat cua tac vu nhan dien",
     )
+
     video_id: str = Field(
         ...,
-        description="Mã định danh của video nguồn đang được xử lý",
+        description="ID cua video nguon",
     )
+
     status: TaskStatus = Field(
         ...,
-        description="Trạng thái hiện tại: queued (chờ), running (đang chạy), completed (hoàn thành), failed (thất bại)",
+        description="Trang thai tac vu",
     )
+
     progress: int = Field(
         default=0,
         ge=0,
         le=100,
-        description="Tiến độ xử lý tính theo phần trăm (0 - 100%)",
+        description="Tien do xu ly tu 0 den 100",
     )
+
     current_frame: int = Field(
         default=0,
         ge=0,
-        description="Số thứ tự khung hình hiện tại đang được xử lý",
+        description="Khung hinh dang xu ly",
     )
+
     error: str | None = Field(
         default=None,
-        description="Thông báo lỗi chi tiết nếu tác vụ gặp sự cố (status = failed)",
+        description="Thong bao loi neu tac vu that bai",
     )
+
     result: dict[str, Any] | None = Field(
         default=None,
-        description="Dữ liệu tổng hợp kết quả nhận diện sau khi tác vụ hoàn thành",
+        description="Ket qua nhan dien sau khi xu ly",
     )
+
     output_path: Path | None = Field(
         default=None,
         exclude=True,
-        description="Đường dẫn file video đầu ra trên ổ cứng (ẩn khi serialize ra API)",
+        description="Duong dan video dau ra tren may chu",
     )
+
     video_url: str | None = Field(
         default=None,
-        description="Đường dẫn API để xem hoặc tải video đã vẽ bounding box và cảnh báo vi phạm",
+        description="Duong dan API xem video ket qua",
     )
+
     created_at: datetime | str = Field(
         ...,
-        description="Thời điểm khởi tạo tác vụ (chuẩn ISO 8601)",
+        description="Thoi gian tao tac vu",
     )
+
     updated_at: datetime | str = Field(
         ...,
-        description="Thời điểm cập nhật trạng thái gần nhất (chuẩn ISO 8601)",
+        description="Thoi gian cap nhat gan nhat",
     )

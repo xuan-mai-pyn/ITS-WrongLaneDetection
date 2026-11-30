@@ -6,9 +6,8 @@ chỉ cần gọi `detect()` hoặc `track()` và nhận về danh sách `Vehicl
     - `detect()`: nhận diện phương tiện trên một khung hình, chưa gán track ID.
     - `track()`: nhận diện kèm theo dõi bằng ByteTrack để giữ ID giữa các khung hình.
 
-Trọng số YOLO không được tải tự động và không được commit lên repo; file `.pt`
-phải được đặt sẵn ở máy (mặc định `models/weights/yolov8n.pt`, hoặc cấu hình
-qua biến môi trường `ITS_MODEL_PATH`).
+Trọng số YOLO11n được lưu tại `models/weights/yolo11n.pt`; có thể chọn file khác
+qua biến môi trường `ITS_MODEL_PATH`.
 """
 
 from pathlib import Path
