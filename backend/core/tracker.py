@@ -57,7 +57,7 @@ class VehicleTracker:
     def __init__(
         self,
         model: Any = None,
-        model_path: str = "yolov8n.pt",
+        model_path: str = "models/weights/yolo11n.pt",
         tracker_config: str = "bytetrack.yaml",
         conf: float = 0.3,
         iou: float = 0.5,

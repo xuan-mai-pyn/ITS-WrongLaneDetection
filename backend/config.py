@@ -101,7 +101,7 @@ class Settings:
 
     # ── Đường dẫn trọng số mô hình YOLO ──
     model_path: Path = _project_path(
-        os.getenv("ITS_MODEL_PATH", "models/weights/yolov8n.pt")
+        os.getenv("ITS_MODEL_PATH", "models/weights/yolo11n.pt")
     )
 
     # ── Đường dẫn file cấu hình làn đường (None nếu chưa cấu hình) ──

@@ -26,9 +26,39 @@ from backend.core.video_processor import VideoProcessor
 from backend.core.wrong_lane_detector import WrongLaneDetector
 from backend.database.repository import Repository
 from backend.models.violation import Violation
-from backend.schemas.detection import DetectionTaskRead
+from backend.schemas.detection import DetectionTaskRead, VehicleDetectionRead
 
 logger = logging.getLogger(__name__)
+
+
+def _validate_vehicle_records(result: dict) -> list[VehicleDetectionRead]:
+    """Xác thực tính nhất quán của danh sách phương tiện trả về từ VideoProcessor."""
+    if "vehicles" not in result:
+        raise ValueError("Kết quả nhận diện thiếu danh sách phương tiện (vehicles).")
+    raw_vehicles = result["vehicles"]
+    if not isinstance(raw_vehicles, list):
+        raise ValueError("Dữ liệu phương tiện (vehicles) phải là một danh sách.")
+
+    validated: list[VehicleDetectionRead] = []
+    seen_ids: set[int] = set()
+    for item in raw_vehicles:
+        if not isinstance(item, dict):
+            raise ValueError("Mỗi bản ghi phương tiện phải là một dictionary.")
+        if isinstance(item.get("track_id"), bool):
+            raise ValueError("Mã track_id không hợp lệ.")
+        record = VehicleDetectionRead.model_validate(item)
+        if record.track_id in seen_ids:
+            raise ValueError(f"Trùng lặp track_id phương tiện: {record.track_id}.")
+        if record.violation_status == "detected" and (
+            not record.source_lane or not record.destination_lane
+        ):
+            raise ValueError("Phương tiện vi phạm thiếu thông tin source_lane hoặc destination_lane.")
+        seen_ids.add(record.track_id)
+        validated.append(record)
+
+    if len(validated) != result["unique_tracked_vehicles"]:
+        raise ValueError("Số lượng bản ghi phương tiện không khớp với unique_tracked_vehicles.")
+    return validated
 
 
 class DetectionService:
@@ -156,6 +186,12 @@ class DetectionService:
                         current_frame=frame,
                     )
                 ),
+            )
+            validated_vehicles = _validate_vehicle_records(result)
+            logger.info(
+                "Tác vụ %s: đã xác thực %d bản ghi phương tiện",
+                task_id,
+                len(validated_vehicles),
             )
 
             # ── 5. Lưu danh sách vi phạm vào database ──

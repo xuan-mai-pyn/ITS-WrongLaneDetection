@@ -32,6 +32,47 @@ class DetectionStartRequest(BaseModel):
     )
 
 
+class VehicleDetectionRead(BaseModel):
+    """
+    Thông tin nhận diện và trạng thái làn đường mới nhất của một phương tiện.
+    """
+    track_id: int = Field(
+        ...,
+        description="Mã định danh theo dõi (ByteTrack) của phương tiện",
+    )
+    vehicle_type: str = Field(
+        ...,
+        min_length=1,
+        description="Loại phương tiện (car, motorcycle, bus, truck)",
+    )
+    lane_id: str | None = Field(
+        default=None,
+        description="Mã làn đường hợp lệ gần nhất được xác định",
+    )
+    violation_status: Literal["detected", "not_detected"] = Field(
+        default="not_detected",
+        description="Trạng thái vi phạm: detected hoặc not_detected",
+    )
+    source_lane: str | None = Field(
+        default=None,
+        description="Mã làn xuất phát trước khi chuyển làn vi phạm",
+    )
+    destination_lane: str | None = Field(
+        default=None,
+        description="Mã làn đích chuyển sang trái phép",
+    )
+    frame_index: int = Field(
+        ...,
+        ge=1,
+        description="Chỉ số khung hình ghi nhận gần nhất",
+    )
+    timestamp_seconds: float = Field(
+        ...,
+        ge=0,
+        description="Thời điểm xuất hiện gần nhất trong video (giây)",
+    )
+
+
 class DetectionResultSummary(BaseModel):
     """
     Cấu trúc chi tiết của trường `result` trả về khi tác vụ hoàn thành.
@@ -73,6 +114,10 @@ class DetectionResultSummary(BaseModel):
     violations: list[dict[str, Any]] = Field(
         default_factory=list,
         description="Danh sách thông tin chi tiết từng vụ vi phạm",
+    )
+    vehicles: list[VehicleDetectionRead] = Field(
+        default_factory=list,
+        description="Danh sách trạng thái chi tiết của từng phương tiện theo dõi được",
     )
 
 

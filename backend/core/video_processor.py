@@ -144,6 +144,7 @@ class VideoProcessor:
         last_progress = -1
         vehicle_ids: set[int] = set()
         vehicle_classes: dict[int, str] = {}
+        vehicle_data: dict[int, dict[str, Any]] = {}
         violations: list[Violation] = []
 
         try:
@@ -178,29 +179,54 @@ class VideoProcessor:
                     label = f"{vehicle.label} {vehicle.confidence:.2f}"
 
                     if vehicle.track_id is not None:
-                        vehicle_ids.add(vehicle.track_id)
-                        vehicle_classes.setdefault(vehicle.track_id, vehicle.label)
-                        label = f"ID {vehicle.track_id} | {label}"
+                        track_id = vehicle.track_id
+                        vehicle_ids.add(track_id)
+                        vehicle_classes.setdefault(track_id, vehicle.label)
+                        label = f"ID {track_id} | {label}"
 
                         # Xác định làn hiện tại bằng điểm bottom-center
                         lane_id = self.lane_detector.lane_at(
                             vehicle_foot_point(vehicle)
                         )
 
-                        # Kiểm tra vi phạm chuyển làn trái phép
+                        # Kiểm tra vi phạm chuyển làn trái phép (truyền thêm loại xe)
                         violation = self.wrong_lane_detector.update(
-                            vehicle.track_id,
+                            track_id,
                             lane_id,
                             frame_index,
                             timestamp,
                             vehicle.label,
                         )
 
-                        # Nếu phát hiện vi phạm: đổi màu đỏ và lưu bằng chứng
+                        # Lưu/cập nhật thông tin nhận diện mới nhất của phương tiện
+                        record = vehicle_data.get(track_id)
+                        if record is None:
+                            record = {
+                                "track_id": track_id,
+                                "vehicle_type": vehicle.label,
+                                "lane_id": lane_id,
+                                "violation_status": "not_detected",
+                                "source_lane": None,
+                                "destination_lane": None,
+                                "frame_index": frame_index,
+                                "timestamp_seconds": round(timestamp, 2),
+                            }
+                            vehicle_data[track_id] = record
+                        else:
+                            # Chỉ cập nhật lane_id khi xác định được làn hợp lệ
+                            if lane_id is not None:
+                                record["lane_id"] = lane_id
+                            record["frame_index"] = frame_index
+                            record["timestamp_seconds"] = round(timestamp, 2)
+
+                        # Nếu phát hiện vi phạm: cập nhật trạng thái, đổi màu đỏ và lưu bằng chứng
                         if violation is not None:
+                            record["violation_status"] = "detected"
+                            record["source_lane"] = violation.source_lane
+                            record["destination_lane"] = violation.destination_lane
                             violations.append(violation)
                             color = COLOR_VIOLATION
-                            label = f"WRONG LANE | ID {vehicle.track_id}"
+                            label = f"WRONG LANE | ID {track_id}"
                             evidence_path = self.alert_manager.save_evidence(
                                 violation, frame
                             )
@@ -269,4 +295,5 @@ class VideoProcessor:
             "violations": [
                 violation.model_dump(mode="json") for violation in violations
             ],
+            "vehicles": list(vehicle_data.values()),
         }
