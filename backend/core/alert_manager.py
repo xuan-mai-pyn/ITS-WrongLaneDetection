@@ -36,15 +36,24 @@ class AlertManager:
         self.evidence_dir = evidence_dir
         self.task_id = task_id
         self.evidence_dir.mkdir(parents=True, exist_ok=True)
-        # Tập hợp lưu các bộ khóa (track_id, source_lane, destination_lane) đã ghi nhận
-        self._seen: set[tuple[int, str, str]] = set()
+        # Tập hợp lưu khóa chống trùng lặp theo từng hành vi vi phạm của mỗi track_id
+        self._seen: set[tuple[int, str, str, str, str | None]] = set()
+
+    @staticmethod
+    def _alert_key(violation: Violation) -> tuple[int, str, str, str, str | None]:
+        return (
+            violation.track_id,
+            violation.violation_type,
+            violation.source_lane,
+            violation.destination_lane,
+            violation.vehicle_type,
+        )
 
     def is_recorded(self, violation: Violation) -> bool:
         """
         Kiểm tra xem trường hợp vi phạm này đã được ghi nhận trước đó chưa.
         """
-        key = (violation.track_id, violation.source_lane, violation.destination_lane)
-        return key in self._seen
+        return self._alert_key(violation) in self._seen
 
     def save_evidence(self, violation: Violation, frame: np.ndarray) -> Path | None:
         """
@@ -67,7 +76,7 @@ class AlertManager:
             Path: Đường dẫn tới file ảnh bằng chứng đã lưu thành công.
             None: Nếu vi phạm này đã được lưu trước đó (trùng lặp).
         """
-        key = (violation.track_id, violation.source_lane, violation.destination_lane)
+        key = self._alert_key(violation)
         if key in self._seen:
             return None
 
@@ -81,9 +90,14 @@ class AlertManager:
         evidence_frame = frame.copy()
 
         # ── 2. Vẽ dải banner cảnh báo ở góc trên cùng của ảnh ──
+        lane_detail = (
+            f"{violation.vehicle_type} tai {violation.lane_id or violation.destination_lane}"
+            if violation.violation_type == "vehicle_in_wrong_lane"
+            else f"{violation.source_lane} -> {violation.destination_lane}"
+        )
         banner_text = (
             f"[CANH BAO SAI LAN] ID: {violation.track_id} | "
-            f"Lan: {violation.source_lane} -> {violation.destination_lane} | "
+            f"{lane_detail} | "
             f"F: {violation.frame_index} ({violation.timestamp_seconds:.1f}s)"
         )
         # Nền đỏ cho banner
@@ -101,8 +115,14 @@ class AlertManager:
         )
 
         # ── 3. Đặt tên file theo chuẩn và lưu ra ổ đĩa ──
+        suffix = (
+            f"-{violation.violation_type}"
+            if violation.violation_type != "forbidden_transition"
+            else ""
+        )
         filename = (
-            f"{self.task_id}-track-{violation.track_id}-frame-{violation.frame_index}.jpg"
+            f"{self.task_id}-track-{violation.track_id}-"
+            f"frame-{violation.frame_index}{suffix}.jpg"
         )
         output_path = self.evidence_dir / filename
 

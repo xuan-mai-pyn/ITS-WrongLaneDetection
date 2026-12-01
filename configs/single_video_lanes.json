@@ -1,0 +1,20 @@
+{
+  "lanes": [
+    {
+      "id": "lane_1",
+      "polygon": [[536, 11], [121, 493], [404, 495], [545, 12]],
+      "allowed_vehicle_types": ["car", "truck"]
+    },
+    {
+      "id": "lane_2",
+      "polygon": [[545, 12], [405, 494], [679, 490], [551, 13]],
+      "allowed_vehicle_types": ["motorcycle"]
+    },
+    {
+      "id": "lane_3",
+      "polygon": [[553, 14], [682, 494], [880, 463], [561, 15]],
+      "allowed_vehicle_types": ["motorcycle"]
+    }
+  ],
+  "forbidden_transitions": []
+}

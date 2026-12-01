@@ -263,6 +263,7 @@ class ApiTests(unittest.TestCase):
         violations = self.client.get("/api/violations?limit=1").json()
         self.assertEqual(len(violations), 1)
         self.assertEqual(violations[0]["track_id"], 7)
+        self.assertEqual(violations[0]["violation_type"], "forbidden_transition")
         self.assertEqual(violations[0]["vehicle_type"], "truck")
         self.assertEqual(violations[0]["video_id"], video["id"])
 

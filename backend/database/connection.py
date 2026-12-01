@@ -60,9 +60,11 @@ CREATE TABLE IF NOT EXISTS violations (
     task_id TEXT NOT NULL REFERENCES detection_tasks(id) ON DELETE CASCADE,
     video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
     track_id INTEGER NOT NULL,
+    violation_type TEXT NOT NULL DEFAULT 'forbidden_transition',
     vehicle_type TEXT NOT NULL DEFAULT 'unknown',
     source_lane TEXT NOT NULL,
     destination_lane TEXT NOT NULL,
+    lane_id TEXT,
     frame_index INTEGER NOT NULL,
     timestamp_seconds REAL NOT NULL,
     detected_at TEXT NOT NULL,
@@ -157,5 +159,17 @@ def initialize_database(database_path: Path) -> None:
                 "ALTER TABLE violations ADD COLUMN vehicle_type TEXT NOT NULL DEFAULT 'unknown'"
             )
             logger.info("Đã bổ sung cột vehicle_type vào bảng violations.")
+
+        if "violation_type" not in violation_columns:
+            connection.execute(
+                "ALTER TABLE violations ADD COLUMN violation_type TEXT NOT NULL DEFAULT 'forbidden_transition'"
+            )
+            logger.info("Đã bổ sung cột violation_type vào bảng violations.")
+
+        if "lane_id" not in violation_columns:
+            connection.execute(
+                "ALTER TABLE violations ADD COLUMN lane_id TEXT"
+            )
+            logger.info("Đã bổ sung cột lane_id vào bảng violations.")
 
     logger.info("Khởi tạo cơ sở dữ liệu thành công tại: %s", database_path)

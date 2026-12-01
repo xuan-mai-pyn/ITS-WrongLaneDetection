@@ -6,6 +6,14 @@ function escapeHistory(value) {
   return element.innerHTML;
 }
 
+function formatViolationLane(item) {
+  if (item.violation_type === "vehicle_in_wrong_lane") {
+    const laneName = escapeHistory(item.lane_id || item.destination_lane);
+    return `<span class="lane-flow"><span>Đi sai vào <strong>${laneName}</strong></span></span>`;
+  }
+  return `<span class="lane-flow"><span>${escapeHistory(item.source_lane)}</span><span class="lane-arrow">→</span><span>${escapeHistory(item.destination_lane)}</span></span>`;
+}
+
 function renderViolationsTable(violations) {
   const tbody = document.getElementById("history-violations");
   if (!tbody) return;
@@ -18,7 +26,7 @@ function renderViolationsTable(violations) {
             <td>#${item.track_id}</td>
             <td>${escapeHistory(item.video_id)}</td>
             <td><strong>${escapeHistory(vehicleTypeName(item.vehicle_type))}</strong></td>
-            <td><span class="lane-flow"><span>${escapeHistory(item.source_lane)}</span><span class="lane-arrow">→</span><span>${escapeHistory(item.destination_lane)}</span></span></td>
+            <td>${formatViolationLane(item)}</td>
             <td>${typeof formatDate === "function" ? formatDate(item.detected_at) : escapeHistory(item.detected_at)}</td>
           </tr>`
         )

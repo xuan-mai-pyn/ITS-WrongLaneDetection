@@ -13,7 +13,6 @@ Chức năng chính:
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from uuid import uuid4
@@ -148,28 +147,12 @@ class DetectionService:
             detector = YOLODetector(self.settings.model_path)
             lane_detector = LaneDetector.from_json(self.settings.lane_config_path)
 
-            # Đọc danh sách các chuyển làn bị cấm từ file cấu hình
-            forbidden_transitions: set[tuple[str, str]] = set()
-            if self.settings.lane_config_path is not None:
-                config = json.loads(
-                    self.settings.lane_config_path.read_text(encoding="utf-8")
-                )
-                for transition in config.get("forbidden_transitions", []):
-                    if not isinstance(transition, list) or len(transition) != 2:
-                        raise ValueError(
-                            "Mỗi phần tử trong forbidden_transitions phải là "
-                            "một cặp [source_lane, destination_lane]."
-                        )
-                    forbidden_transitions.add(
-                        (str(transition[0]), str(transition[1]))
-                    )
-
             # Ghép nối toàn bộ pipeline
             processor = VideoProcessor(
                 detector=detector,
                 lane_detector=lane_detector,
                 wrong_lane_detector=WrongLaneDetector(
-                    forbidden_transitions,
+                    lane_detector.forbidden_transitions,
                     confirm_frames=self.settings.violation_confirm_frames,
                 ),
                 alert_manager=AlertManager(self.settings.evidence_dir, task_id),

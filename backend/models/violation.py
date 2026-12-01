@@ -7,14 +7,21 @@ khung hình xác nhận. Mỗi phương tiện chỉ bị báo một lần cho m
 """
 
 from datetime import datetime, timezone
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
+ViolationType = Literal["forbidden_transition", "vehicle_in_wrong_lane"]
+
 
 class Violation(BaseModel):
-    """Bản ghi một hành vi chuyển làn trái quy định của một phương tiện."""
+    """Bản ghi một hành vi chuyển làn hoặc đi sai loại làn trái quy định."""
 
     track_id: int = Field(description="Mã theo dõi (ByteTrack) của phương tiện vi phạm.")
+    violation_type: ViolationType = Field(
+        default="forbidden_transition",
+        description="Loại vi phạm: forbidden_transition hoặc vehicle_in_wrong_lane.",
+    )
     vehicle_type: str = Field(
         default="unknown",
         description="Loại phương tiện do YOLO nhận diện.",
@@ -22,6 +29,10 @@ class Violation(BaseModel):
     source_lane: str = Field(description="Mã làn đường mà phương tiện xuất phát.")
     destination_lane: str = Field(
         description="Mã làn đường mà phương tiện chuyển sang trái quy định."
+    )
+    lane_id: str | None = Field(
+        default=None,
+        description="Mã làn bị hạn chế trong trường hợp vi phạm sai loại làn.",
     )
     frame_index: int = Field(
         ge=0, description="Số thứ tự khung hình tại thời điểm xác nhận vi phạm."

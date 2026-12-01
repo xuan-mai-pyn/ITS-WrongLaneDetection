@@ -29,7 +29,10 @@ from backend.core.alert_manager import AlertManager
 from backend.core.detector import YOLODetector
 from backend.core.lane_detector import LaneDetector
 from backend.core.tracker import VehicleTracker
-from backend.core.wrong_lane_detector import WrongLaneDetector
+from backend.core.wrong_lane_detector import (
+    LaneRestrictionDetector,
+    WrongLaneDetector,
+)
 from backend.models.violation import Violation
 from backend.utils.file_handler import ensure_parent
 from backend.utils.image_utils import vehicle_foot_point
@@ -40,6 +43,35 @@ logger = logging.getLogger(__name__)
 COLOR_NORMAL = (0, 180, 0)       # Xanh lá: phương tiện bình thường
 COLOR_VIOLATION = (0, 0, 255)    # Đỏ: phương tiện vi phạm
 COLOR_LANE_BORDER = (255, 180, 0)  # Vàng cam: viền làn đường
+
+
+def _open_video_writer(
+    cv2_module: Any,
+    output_path: Path,
+    fps: float,
+    width: int,
+    height: int,
+) -> Any:
+    """Ưu tiên xuất H.264 (tương thích trình duyệt Web), fallback về mp4v nếu cần."""
+    candidates: list[tuple[int, str]] = []
+    if hasattr(cv2_module, "CAP_MSMF") and width % 2 == 0 and height % 2 == 0:
+        candidates.append((cv2_module.CAP_MSMF, "avc1"))
+    candidates.append((cv2_module.CAP_ANY, "mp4v"))
+
+    for api_pref, codec in candidates:
+        writer = cv2_module.VideoWriter(
+            str(output_path),
+            api_pref,
+            cv2_module.VideoWriter_fourcc(*codec),
+            fps,
+            (width, height),
+        )
+        if writer.isOpened():
+            logger.info("Khởi tạo VideoWriter thành công với codec %s.", codec)
+            return writer
+        writer.release()
+
+    raise OSError(f"OpenCV không thể tạo video đầu ra: {output_path}")
 
 
 class VideoProcessor:
@@ -69,6 +101,9 @@ class VideoProcessor:
         self.tracker = VehicleTracker(detector)
         self.lane_detector = lane_detector
         self.wrong_lane_detector = wrong_lane_detector
+        self.lane_restriction_detector = LaneRestrictionDetector(
+            wrong_lane_detector.confirm_frames
+        )
         self.alert_manager = alert_manager
 
     def process(
@@ -126,17 +161,11 @@ class VideoProcessor:
 
         # ── Bước 2: Khởi tạo VideoWriter để ghi video đầu ra ──
         ensure_parent(output_path)
-        writer = cv2.VideoWriter(
-            str(output_path),
-            cv2.VideoWriter_fourcc(*"mp4v"),
-            fps,
-            (width, height),
-        )
-        if not writer.isOpened():
+        try:
+            writer = _open_video_writer(cv2, output_path, fps, width, height)
+        except OSError:
             capture.release()
-            raise OSError(
-                f"OpenCV không thể tạo video đầu ra: {output_path}"
-            )
+            raise
 
         # ── Bước 3: Vòng lặp xử lý từng khung hình ──
         started = perf_counter()
@@ -146,6 +175,7 @@ class VideoProcessor:
         vehicle_classes: dict[int, str] = {}
         vehicle_data: dict[int, dict[str, Any]] = {}
         violations: list[Violation] = []
+        confirmed_lane_restrictions: set[tuple[int, str, str]] = set()
 
         try:
             while True:
@@ -158,14 +188,17 @@ class VideoProcessor:
                 # ── 3a. Phát hiện và theo dõi phương tiện ──
                 tracks = self.tracker.update(frame)
 
-                # ── 3b. Vẽ viền các làn đường lên khung hình ──
+                # ── 3b. Vẽ viền và nhãn các làn đường lên khung hình ──
                 for lane in self.lane_detector.lanes:
                     polygon = np.asarray(lane.polygon, dtype=np.int32)
                     cv2.polylines(frame, [polygon], True, COLOR_LANE_BORDER, 2)
+                    # Đặt nhãn tại trọng tâm vùng làn để tránh chồng chéo ở đỉnh hội tụ
+                    label_x = min(max(int(np.mean(polygon[:, 0])) - 30, 10), max(width - 95, 10))
+                    label_y = min(max(int(np.mean(polygon[:, 1])) + 40, 30), max(height - 15, 30))
                     cv2.putText(
                         frame,
-                        lane.id,
-                        tuple(polygon[0]),
+                        lane.lane_id,
+                        (label_x, label_y),
                         cv2.FONT_HERSHEY_SIMPLEX,
                         0.6,
                         COLOR_LANE_BORDER,
@@ -181,31 +214,44 @@ class VideoProcessor:
                     if vehicle.track_id is not None:
                         track_id = vehicle.track_id
                         vehicle_ids.add(track_id)
-                        vehicle_classes.setdefault(track_id, vehicle.label)
-                        label = f"ID {track_id} | {label}"
+                        vehicle_type = vehicle_classes.setdefault(track_id, vehicle.label)
 
                         # Xác định làn hiện tại bằng điểm bottom-center
-                        lane_id = self.lane_detector.lane_at(
+                        lane = self.lane_detector.lane_for(
                             vehicle_foot_point(vehicle)
                         )
+                        lane_id = lane.lane_id if lane is not None else None
+                        label = f"ID {track_id} | {vehicle_type} {vehicle.confidence:.2f}"
+                        if lane_id is not None:
+                            label += f" | {lane_id}"
 
-                        # Kiểm tra vi phạm chuyển làn trái phép (truyền thêm loại xe)
-                        violation = self.wrong_lane_detector.update(
-                            track_id,
-                            lane_id,
-                            frame_index,
-                            timestamp,
-                            vehicle.label,
-                        )
+                        # Kiểm tra cả 2 loại quy tắc: chuyển làn cấm & sai loại xe của làn
+                        detected_violations = [
+                            self.wrong_lane_detector.update(
+                                track_id,
+                                lane_id,
+                                frame_index,
+                                timestamp,
+                                vehicle_type,
+                            ),
+                            self.lane_restriction_detector.update(
+                                track_id,
+                                lane,
+                                vehicle_type,
+                                frame_index,
+                                timestamp,
+                            ),
+                        ]
 
                         # Lưu/cập nhật thông tin nhận diện mới nhất của phương tiện
                         record = vehicle_data.get(track_id)
                         if record is None:
                             record = {
                                 "track_id": track_id,
-                                "vehicle_type": vehicle.label,
+                                "vehicle_type": vehicle_type,
                                 "lane_id": lane_id,
                                 "violation_status": "not_detected",
+                                "violation_type": None,
                                 "source_lane": None,
                                 "destination_lane": None,
                                 "frame_index": frame_index,
@@ -220,18 +266,38 @@ class VideoProcessor:
                             record["timestamp_seconds"] = round(timestamp, 2)
 
                         # Nếu phát hiện vi phạm: cập nhật trạng thái, đổi màu đỏ và lưu bằng chứng
-                        if violation is not None:
+                        for violation in detected_violations:
+                            if violation is None:
+                                continue
                             record["violation_status"] = "detected"
+                            record["violation_type"] = violation.violation_type
                             record["source_lane"] = violation.source_lane
                             record["destination_lane"] = violation.destination_lane
                             violations.append(violation)
                             color = COLOR_VIOLATION
-                            label = f"WRONG LANE | ID {track_id}"
+                            if violation.violation_type == "vehicle_in_wrong_lane":
+                                if violation.lane_id is not None and violation.vehicle_type is not None:
+                                    confirmed_lane_restrictions.add(
+                                        (track_id, violation.lane_id, violation.vehicle_type)
+                                    )
+                                label = f"WRONG LANE | {vehicle_type} in {violation.lane_id} | ID {track_id}"
+                            else:
+                                label = f"WRONG LANE | ID {track_id}"
                             evidence_path = self.alert_manager.save_evidence(
                                 violation, frame
                             )
                             if evidence_path is not None:
                                 violation.evidence_path = str(evidence_path)
+
+                        # Giữ cảnh báo đỏ liên tục khi xe vi phạm vẫn còn ở trong làn cấm
+                        if (
+                            lane is not None
+                            and lane.allowed_vehicle_types is not None
+                            and vehicle_type not in lane.allowed_vehicle_types
+                            and (track_id, lane.lane_id, vehicle_type) in confirmed_lane_restrictions
+                        ):
+                            color = COLOR_VIOLATION
+                            label = f"WRONG LANE | {vehicle_type} in {lane.lane_id} | ID {track_id}"
 
                     # Vẽ bounding box và nhãn lên khung hình
                     cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
@@ -271,13 +337,21 @@ class VideoProcessor:
 
         # Thu thập cảnh báo về cấu hình
         warnings: list[str] = []
+        has_vehicle_class_rules = any(
+            lane.allowed_vehicle_types is not None
+            for lane in self.lane_detector.lanes
+        )
+        has_lane_rules = (
+            bool(self.wrong_lane_detector.forbidden_transitions)
+            or has_vehicle_class_rules
+        )
         if not self.lane_detector.lanes:
             warnings.append(
                 "Chưa cấu hình polygon làn đường; không thể đánh giá vi phạm sai làn."
             )
-        elif not self.wrong_lane_detector.forbidden_transitions:
+        elif not has_lane_rules:
             warnings.append(
-                "Chưa cấu hình quy tắc chuyển làn cấm; không thể đánh giá vi phạm sai làn."
+                "Chưa cấu hình quy tắc chuyển làn cấm hoặc loại xe cho phép; không thể đánh giá vi phạm sai làn."
             )
 
         return {
@@ -288,7 +362,7 @@ class VideoProcessor:
             "processing_seconds": round(elapsed, 3),
             "analysis_scope": (
                 "configured_lane_rules"
-                if self.lane_detector.lanes and self.wrong_lane_detector.forbidden_transitions
+                if self.lane_detector.lanes and has_lane_rules
                 else "detection_only"
             ),
             "warnings": warnings,

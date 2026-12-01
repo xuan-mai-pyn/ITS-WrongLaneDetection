@@ -153,10 +153,10 @@ async function renderResult(task) {
   const result = task.result || {};
   const warnings = Array.isArray(result.warnings) ? result.warnings : [];
   const scope = result.analysis_scope === "configured_lane_rules"
-    ? "Đã áp dụng cấu hình làn đường và quy tắc chuyển làn"
+    ? "Đã áp dụng cấu hình làn đường và quy tắc vi phạm"
     : result.analysis_scope === "detection_only"
-      ? (Array.isArray(result.warnings) && result.warnings.some(warning => String(warning).includes("quy tắc chuyển làn"))
-        ? "Đã cấu hình polygon làn; chưa có quy tắc chuyển làn cấm"
+      ? (Array.isArray(result.warnings) && result.warnings.some(warning => String(warning).includes("quy tắc"))
+        ? "Đã cấu hình polygon làn; chưa có quy tắc vi phạm"
         : "Chỉ nhận diện; chưa có cấu hình làn đầy đủ")
       : (result.analysis_scope || "Không xác định");
   document.getElementById("result-summary").innerHTML = `

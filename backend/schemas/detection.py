@@ -53,6 +53,10 @@ class VehicleDetectionRead(BaseModel):
         default="not_detected",
         description="Trạng thái vi phạm: detected hoặc not_detected",
     )
+    violation_type: Literal["forbidden_transition", "vehicle_in_wrong_lane"] | None = Field(
+        default=None,
+        description="Loại vi phạm nếu phát hiện",
+    )
     source_lane: str | None = Field(
         default=None,
         description="Mã làn xuất phát trước khi chuyển làn vi phạm",

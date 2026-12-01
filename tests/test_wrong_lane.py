@@ -6,7 +6,10 @@ import unittest
 from pathlib import Path
 
 from backend.core.lane_detector import LaneDetector
-from backend.core.wrong_lane_detector import WrongLaneDetector
+from backend.core.wrong_lane_detector import (
+    LaneRestrictionDetector,
+    WrongLaneDetector,
+)
 from backend.models.lane import Lane
 
 
@@ -171,6 +174,59 @@ class WrongLaneTests(unittest.TestCase):
 
             with self.assertRaises(FileNotFoundError):
                 LaneDetector.from_json(path)
+
+    def test_lane_config_loads_forbidden_transitions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "lanes.json"
+            path.write_text(
+                json.dumps({
+                    "lanes": [
+                        {
+                            "id": "lane_a",
+                            "polygon": [[0, 0], [10, 0], [10, 10]],
+                            "allowed_vehicle_types": ["motorcycle"],
+                        }
+                    ],
+                    "forbidden_transitions": [["lane_a", "lane_b"]],
+                }),
+                encoding="utf-8",
+            )
+            detector = LaneDetector.from_json(path)
+
+        self.assertEqual(detector.forbidden_transitions, {("lane_a", "lane_b")})
+        self.assertEqual(detector.lanes[0].allowed_vehicle_types, ["motorcycle"])
+
+    def test_single_video_config_matches_lane_policy(self):
+        config_path = (
+            Path(__file__).resolve().parents[1]
+            / "configs"
+            / "single_video_lanes.json"
+        )
+        detector = LaneDetector.from_json(config_path)
+        self.assertEqual(
+            {lane.lane_id: set(lane.allowed_vehicle_types or []) for lane in detector.lanes},
+            {
+                "lane_1": {"car", "truck"},
+                "lane_2": {"motorcycle"},
+                "lane_3": {"motorcycle"},
+            },
+        )
+
+    def test_disallowed_vehicle_class_requires_confirmation_once(self):
+        lane = Lane(
+            id="motorcycle_lane",
+            polygon=[(0, 0), (10, 0), (10, 10)],
+            allowed_vehicle_types=["motorcycle"],
+        )
+        detector = LaneRestrictionDetector(confirm_frames=2)
+
+        self.assertIsNone(detector.update(7, lane, "car", 1, 0.1))
+        violation = detector.update(7, lane, "car", 2, 0.2)
+        self.assertIsNotNone(violation)
+        self.assertEqual(violation.violation_type, "vehicle_in_wrong_lane")
+        self.assertEqual(violation.lane_id, "motorcycle_lane")
+        self.assertEqual(violation.vehicle_type, "car")
+        self.assertIsNone(detector.update(7, lane, "car", 3, 0.3))
 
 
 if __name__ == "__main__":

@@ -109,7 +109,7 @@ class Settings:
         _project_path(
             os.getenv(
                 "ITS_LANE_CONFIG",
-                "configs/lanes_selected.json",
+                "configs/single_video_lanes.json",
             )
         )
     )

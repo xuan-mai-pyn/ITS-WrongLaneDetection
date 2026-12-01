@@ -12,6 +12,7 @@ Quy định cấu trúc dữ liệu API biểu diễn một hành vi vi phạm l
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -26,6 +27,11 @@ class ViolationBase(BaseModel):
         ge=0,
         description="Mã định danh theo dõi (Tracker ID) của phương tiện vi phạm",
         example=12,
+    )
+    violation_type: Literal["forbidden_transition", "vehicle_in_wrong_lane"] = Field(
+        default="forbidden_transition",
+        description="Phân loại vi phạm: chuyển làn cấm hoặc sai loại phương tiện của làn",
+        example="forbidden_transition",
     )
     vehicle_type: str = Field(
         default="unknown",
@@ -43,6 +49,11 @@ class ViolationBase(BaseModel):
         min_length=1,
         description="Mã làn đường mà phương tiện chuyển sang trái phép",
         example="lane_motorcycle",
+    )
+    lane_id: str | None = Field(
+        default=None,
+        description="Mã làn bị hạn chế đối với vi phạm sai loại phương tiện",
+        example="lane_2",
     )
     frame_index: int = Field(
         ...,

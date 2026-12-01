@@ -33,7 +33,7 @@ class Lane(BaseModel):
         min_length=3,
         description="Polygon vertices as (x, y) pixels in source-video coordinates.",
     )
-    allowed_vehicle_types: list[str] = Field(default_factory=list)
+    allowed_vehicle_types: list[str] | None = None
     direction: str | None = None
 
     @model_validator(mode="before")
@@ -81,7 +81,9 @@ class Lane(BaseModel):
 
     @field_validator("allowed_vehicle_types")
     @classmethod
-    def validate_allowed_vehicle_types(cls, value: list[str]) -> list[str]:
+    def validate_allowed_vehicle_types(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
         normalized_types = [vehicle_type.strip() for vehicle_type in value]
         if any(not vehicle_type for vehicle_type in normalized_types):
             raise ValueError("allowed vehicle types must be non-empty strings.")
