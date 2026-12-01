@@ -31,9 +31,9 @@ kèm `track_id`. ID này là khóa để `WrongLaneDetector` theo dõi lịch s�
 
 1. File trọng số YOLO11n được đặt tại `models/weights/yolo11n.pt`.
 2. Có thể đặt `ITS_MODEL_PATH` trong `.env` để dùng file trọng số ở vị trí khác.
-3. Chạy backend (`scripts/run_backend.py`) và gọi thử `GET /api/videos` để kiểm tra.
+3. Chạy `python scripts\run_single_video.py` để kiểm tra mô hình trên video cấu hình sẵn.
 
-Nếu file trọng số bị thiếu, hệ thống sẽ báo lỗi tác vụ rõ ràng.
+Nếu file trọng số bị thiếu, script sẽ báo lỗi thay vì hiển thị kết quả giả.
 
 ## 4. Lưu ý
 

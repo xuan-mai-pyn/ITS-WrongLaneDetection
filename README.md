@@ -2,53 +2,46 @@
 
 ## Project Overview
 
-ITS Wrong-Lane Detection is a student-friendly starter project for analyzing traffic videos with Python, FastAPI, OpenCV, and Ultralytics YOLO. It provides a REST API and a local OpenCV window for analyzing one configured video.
+ITS Wrong-Lane Detection is a student-friendly Python project for analyzing a configured traffic video with OpenCV and Ultralytics YOLO. Run the local Python script to process and display the annotated video in an OpenCV window.
 
-This repository is a foundation, not a finished traffic-enforcement system. Vehicle detection requires local YOLO weights. The single-video runner expects its MP4 under `storage/uploads/`; lane polygons and forbidden transitions must be configured for the camera view. No labeled training datasets or measured results are included.
+This repository is a foundation, not a finished traffic-enforcement system. Vehicle detection requires local YOLO weights. Lane polygons and forbidden transitions must be configured for the camera view. No labeled training datasets or measured results are included.
 
 ## Project Objectives
 
-- Organize an extensible video-analysis backend into detector, tracker, lane, violation, service, and persistence modules.
-- Provide validated API endpoints and persist uploaded videos, task state, and recorded violations in SQLite.
-- Provide a local annotated-video viewer for the configured video.
-- Make unconfigured capabilities and failed processing tasks visible rather than presenting fabricated results.
+- Organize an extensible local video-analysis pipeline into detector, tracker, lane, violation, and processing modules.
+- Display annotated frames in a local OpenCV window and save the processed video and violation evidence.
+- Keep camera-specific lane rules configurable and make missing processing prerequisites explicit.
 
 ## Technologies Used
 
 - Python 3.10+
-- FastAPI, Pydantic, and Uvicorn
+- Pydantic
 - OpenCV and NumPy
 - Ultralytics YOLO with its ByteTrack integration
-- SQLite
-- HTML5, CSS3, and vanilla JavaScript
+- python-dotenv
 
 ## System Architecture
 
-FastAPI exposes the REST API for video, task, violation, and statistics data. SQLite stores video, task, and violation metadata. A background task composes the YOLO detector, ByteTrack adapter, lane configuration, wrong-lane rule checker, and video processor. The optional frontend source remains in the repository but is not served by the backend.
+The `scripts/run_single_video.py` command composes the YOLO detector, ByteTrack tracker, lane configuration, wrong-lane rule checker, and video processor. It saves the annotated video and violation evidence locally, then displays the frames in an OpenCV window. The project does not include an HTTP API, database, or web frontend.
 
-The processing path is usable only when the dependencies, a local model weights file, and (for violation analysis) camera-specific lane/rule configuration are supplied. Without configured lanes, output is explicitly marked detection-only.
+Processing requires the dependencies and local model weights. Lane polygons and vehicle rules are configured in `configs/single_video_lanes.json`.
 
 ## Main Features
 
-- Upload and list supported video files.
-- Persist video metadata, detection task progress, and violation records.
-- Start an asynchronous detection task and query its status and result.
-- Lazy-load a local YOLO model and use Ultralytics' ByteTrack tracker.
+- Detect and track vehicles with a local YOLO model and Ultralytics' ByteTrack tracker.
 - Configure lane polygons, allowed vehicle classes per lane, and forbidden lane transitions with a JSON file.
-- Display the annotated video in an OpenCV window using a dedicated Python command.
-- Return explicit task errors if processing prerequisites are unavailable.
+- Display the annotated video in an OpenCV window and save processed output and violation evidence.
 
 ## Project Structure
 
 ```text
-backend/       FastAPI routes, processing modules, schemas, services, and SQLite
-frontend/      Dashboard pages, stylesheets, and vanilla JavaScript
+backend/       Video processing modules, domain models, and configuration
 data/          Empty input, dataset, and sample-data directories
 models/        Local model-weight directory and setup notes
-storage/       Uploaded videos, processed videos, and evidence images
-tests/         API, detection, tracking, and lane-rule tests
-docs/          Architecture, API, algorithm, and development documentation
-scripts/       Backend launcher and database initialization
+storage/       Processed videos and evidence images
+tests/         Detection, tracking, and lane-rule tests
+docs/          Architecture, algorithm, and development documentation
+scripts/       Local single-video runner
 ```
 
 See [docs/architecture.md](docs/architecture.md) and [docs/development_guide.md](docs/development_guide.md) for design and configuration details.
@@ -70,20 +63,11 @@ See [docs/architecture.md](docs/architecture.md) and [docs/development_guide.md]
    pip install -r requirements.txt
    ```
 
-4. Copy `.env.example` to `.env` and set `ITS_MODEL_PATH` to an existing local Ultralytics-compatible weights file. The application does not download weights. For violation analysis, set `ITS_LANE_CONFIG` to a camera-specific JSON configuration; see `docs/algorithms.md`.
+4. Copy `.env.example` to `.env` and set `ITS_MODEL_PATH` to an existing local Ultralytics-compatible weights file. The application does not download weights.
 
 ## Running the Application
 
-From the project root:
-
-```powershell
-python scripts\setup_database.py
-python scripts\run_backend.py
-```
-
-The backend exposes Swagger UI at `http://127.0.0.1:8000/docs` and the health check at `GET /api/health`. The frontend is not served.
-
-To display the annotated video, run this command in a second terminal:
+From the project root, run the local video processor:
 
 ```powershell
 python scripts\run_single_video.py
@@ -97,13 +81,9 @@ To run the unit tests:
 python -m unittest discover -s tests -v
 ```
 
-## API Documentation
-
-Interactive OpenAPI documentation is available at `/docs`; the OpenAPI schema is at `/openapi.json`. The API includes health, video upload/list/detail, detection start/status/result/video, violations, and statistics endpoints. Request and response models are documented in the schema.
-
 ## Team Development
 
 - Keep camera-specific lane coordinates and traffic rules in configuration, not hard-coded assumptions.
-- Do not commit `.env`, databases, uploaded/processed videos, datasets, or model weights.
+- Do not commit `.env`, processed videos, datasets, or model weights.
 - Add focused tests for new behavior and document algorithm limitations.
-- Treat detection metrics as actual persisted results only; an unconfigured lane detector must not be reported as verified violation detection.
+- Do not report unconfigured lane analysis as verified violation detection.
