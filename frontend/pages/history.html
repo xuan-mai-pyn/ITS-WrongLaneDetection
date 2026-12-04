@@ -1,13 +1,109 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Video history · ITS Wrong-Lane Detection</title>
-    <link rel="stylesheet" href="/assets/css/style.css">
-    <script defer src="/assets/js/api.js"></script><script defer src="/assets/js/main.js"></script><script defer src="/assets/js/history.js"></script>
-  </head>
-  <body data-page="history">
-    <aside class="sidebar"><a class="brand" href="/dashboard"><span class="brand-mark">ITS</span><span>Traffic Vision<small>Wrong-lane analysis</small></span></a><nav aria-label="Main navigation"><a class="nav-link" href="/dashboard">Overview</a><a class="nav-link" href="/detection">New analysis</a><a class="nav-link active" href="/history">Video history</a><a class="nav-link" href="/statistics">Statistics</a></nav><div class="sidebar-note">History reflects saved video and task records in the local SQLite database.</div></aside>
-    <main class="main-content"><header class="topbar"><div><p class="eyebrow">RECORDS</p><h1>Video history</h1></div><a class="button button-primary" href="/detection">New analysis</a></header><section class="page-intro"><div><h2>Uploaded videos</h2><p>Processing failures are shown and are not counted as completed results.</p></div></section><section class="content-card"><div class="table-wrap"><table><thead><tr><th>Video</th><th>Uploaded</th><th>State</th><th>Processing time</th><th>Frames</th><th>Vehicles</th><th>Violations</th></tr></thead><tbody id="history-videos"><tr><td colspan="7" class="empty-state">Loading videos…</td></tr></tbody></table></div></section><section class="content-card"><div class="section-heading"><div><h2>Recent violations</h2><p>Recorded only when configured lane rules are evaluated</p></div></div><div class="table-wrap"><table><thead><tr><th>Vehicle ID</th><th>Transition</th><th>Video</th><th>Time</th></tr></thead><tbody id="history-violations"><tr><td colspan="4" class="empty-state">Loading violations…</td></tr></tbody></table></div></section><div id="toast" class="toast" role="status" aria-live="polite"></div></main>
-  </body>
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lịch sử vi phạm - Hệ thống giám sát sai làn ITS</title>
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="stylesheet" href="/assets/css/history.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">ITS</div>
+        <div><h2>Giám Sát Giao Thông</h2><span>Phát hiện phương tiện sai làn</span></div>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="/dashboard"><span class="nav-icon">▦</span><span>Bảng điều khiển</span></a>
+        <a href="/detection"><span class="nav-icon">▶</span><span>Nhận diện video</span></a>
+        <a href="/history" class="active"><span class="nav-icon">≡</span><span>Lịch sử vi phạm</span></a>
+        <a href="/statistics"><span class="nav-icon">▥</span><span>Thống kê báo cáo</span></a>
+      </nav>
+    </aside>
+
+    <div class="content-wrapper">
+      <header class="top-header">
+        <div class="top-header-title">Hệ thống Giao thông Thông minh (ITS) — Phân tích vi phạm làn đường</div>
+        <div class="top-header-meta">
+          <span id="header-clock"></span>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <h1>Lịch sử nhận diện &amp; Vi phạm</h1>
+            <p>Tra cứu danh sách video đã xử lý và nhật ký phương tiện đi sai làn đường</p>
+          </div>
+          <a href="/detection" class="btn btn-primary">+ Tải video mới</a>
+        </div>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h3>Danh sách video đã tải lên</h3>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tên tệp</th>
+                  <th>Ngày tải lên</th>
+                  <th>Trạng thái</th>
+                  <th>Thời gian xử lý</th>
+                  <th>Số khung hình</th>
+                  <th>Tổng xe</th>
+                  <th>Vi phạm</th>
+                </tr>
+              </thead>
+              <tbody id="history-videos"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header history-panel-header">
+            <h3>Nhật ký vi phạm ghi nhận gần đây</h3>
+            <div class="history-filters">
+              <input type="text" id="history-search" class="input-control" placeholder="Tìm mã xe, video hoặc làn đường">
+              <select id="history-vehicle-filter" class="input-control">
+                <option value="all">Tất cả loại xe</option>
+                <option value="car">Ô tô</option>
+                <option value="motorcycle">Xe máy</option>
+                <option value="bus">Xe buýt</option>
+                <option value="truck">Xe tải</option>
+                <option value="unknown">Chưa xác định</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã xe</th>
+                  <th>Video</th>
+                  <th>Loại phương tiện</th>
+                  <th>Làn vi phạm</th>
+                  <th>Thời điểm ghi nhận</th>
+                </tr>
+              </thead>
+              <tbody id="history-violations"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span>Đồ án Hệ thống Giao thông Thông minh (ITS) — Phát hiện đi sai làn đường</span>
+        <span>Phiên bản giao diện v1.0</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/main.js"></script>
+  <script src="/assets/js/history.js"></script>
+</body>
 </html>

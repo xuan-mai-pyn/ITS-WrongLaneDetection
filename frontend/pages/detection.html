@@ -1,43 +1,102 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>New analysis · ITS Wrong-Lane Detection</title>
-    <link rel="stylesheet" href="/assets/css/style.css">
-    <link rel="stylesheet" href="/assets/css/detection.css">
-    <script defer src="/assets/js/api.js"></script>
-    <script defer src="/assets/js/main.js"></script>
-    <script defer src="/assets/js/detection.js"></script>
-  </head>
-  <body data-page="detection">
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nhận diện video - Hệ thống giám sát sai làn ITS</title>
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="stylesheet" href="/assets/css/detection.css">
+</head>
+<body>
+  <div class="layout">
     <aside class="sidebar">
-      <a class="brand" href="/dashboard"><span class="brand-mark">ITS</span><span>Traffic Vision<small>Wrong-lane analysis</small></span></a>
-      <nav aria-label="Main navigation">
-        <a class="nav-link" href="/dashboard">Overview</a><a class="nav-link active" href="/detection">New analysis</a><a class="nav-link" href="/history">Video history</a><a class="nav-link" href="/statistics">Statistics</a>
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">ITS</div>
+        <div><h2>Giám Sát Giao Thông</h2><span>Phát hiện phương tiện sai làn</span></div>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="/dashboard"><span class="nav-icon">▦</span><span>Bảng điều khiển</span></a>
+        <a href="/detection" class="active"><span class="nav-icon">▶</span><span>Nhận diện video</span></a>
+        <a href="/history"><span class="nav-icon">≡</span><span>Lịch sử vi phạm</span></a>
+        <a href="/statistics"><span class="nav-icon">▥</span><span>Thống kê báo cáo</span></a>
       </nav>
-      <div class="sidebar-note">Processing requires local YOLO weights. Without lane rules, analysis is detection-only.</div>
     </aside>
-    <main class="main-content">
-      <header class="topbar"><div><p class="eyebrow">VIDEO WORKFLOW</p><h1>New analysis</h1></div><a class="button button-secondary" href="/history">View history</a></header>
-      <section class="page-intro"><div><h2>Upload a traffic video</h2><p>Accepted formats: MP4, AVI, MOV, and MKV.</p></div></section>
-      <section class="workflow-grid">
-        <article class="content-card">
-          <div class="section-heading"><div><h2>Video source</h2><p>Select a local video to begin</p></div></div>
-          <label class="upload-zone" for="video-file"><span class="upload-icon">↑</span><strong>Choose a video file</strong><span>Maximum upload size is configured by the server.</span><input id="video-file" type="file" accept="video/mp4,video/quicktime,video/x-msvideo,video/x-matroska,.mkv"></label>
-          <video id="input-preview" class="video-preview" controls hidden></video>
-          <div class="file-meta" id="file-meta"></div>
-          <button id="start-analysis" class="button button-primary" type="button" disabled>Upload &amp; start analysis</button>
-        </article>
-        <article class="content-card result-card">
-          <div class="section-heading"><div><h2>Processing status</h2><p id="task-message">No task started yet.</p></div><span id="task-status" class="tag">Waiting</span></div>
-          <div class="progress-track"><div id="task-progress" class="progress-fill"></div></div>
-          <div class="progress-label"><span id="progress-value">0%</span><span id="frame-value">0 frames</span></div>
-          <div id="result-summary" class="result-summary">Results will appear here after processing.</div>
-          <video id="output-video" class="video-preview" controls hidden></video>
-        </article>
-      </section>
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    </main>
-  </body>
+
+    <div class="content-wrapper">
+      <header class="top-header">
+        <div class="top-header-title">Hệ thống Giao thông Thông minh (ITS) — Phân tích vi phạm làn đường</div>
+        <div class="top-header-meta">
+          <span id="header-clock"></span>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <h1>Nhận diện phương tiện sai làn</h1>
+            <p>Tải video giao thông lên hệ thống để tự động phát hiện và ghi nhận vi phạm</p>
+          </div>
+          <a href="/history" class="btn btn-outline">Xem lịch sử nhận diện</a>
+        </div>
+
+        <section class="panel workflow-panel" aria-label="Các bước nhận diện">
+          <ol class="workflow-steps">
+            <li class="workflow-step active">Chọn video</li>
+            <li class="workflow-step">Tải lên</li>
+            <li class="workflow-step">Nhận diện</li>
+            <li class="workflow-step">Theo dõi</li>
+            <li class="workflow-step">Xem kết quả</li>
+          </ol>
+        </section>
+
+        <div class="workflow-grid">
+          <section class="panel">
+            <div class="panel-header">
+              <h3>1. Chọn video đầu vào</h3>
+            </div>
+            <label class="upload-zone" for="video-file">
+              <span class="upload-icon" aria-hidden="true">▶</span>
+              <strong>Chọn hoặc thả video giao thông</strong>
+              <span class="subtitle">Nhấn để mở trình duyệt tệp</span>
+              <input type="file" id="video-file" accept="video/*">
+            </label>
+            <div class="file-meta-row">
+              <p id="file-meta" class="subtitle">Chưa chọn tệp video nào.</p>
+              <button type="button" id="clear-video" class="btn btn-outline btn-small" hidden>Chọn lại</button>
+            </div>
+            <video id="input-preview" class="video-preview" controls hidden></video>
+            <button type="button" id="start-analysis" class="btn btn-primary btn-full" disabled>2. Tải lên và bắt đầu phân tích</button>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h3>2. Tiến trình &amp; Kết quả xử lý</h3>
+              <span id="task-status" class="tag warn">Sẵn sàng</span>
+            </div>
+            <p id="task-message" class="subtitle">Vui lòng tải video lên và nhấn nút bắt đầu phân tích.</p>
+            <div class="progress-track">
+              <div id="task-progress" class="progress-fill"></div>
+            </div>
+            <div class="progress-label">
+              <span>Tiến độ: <strong id="progress-value">0%</strong></span>
+              <span>Khung hình: <strong id="frame-value">0 / 0</strong></span>
+            </div>
+            <div id="result-summary" class="result-summary">Chưa có kết quả phân tích.</div>
+            <video id="output-video" class="video-preview" controls hidden></video>
+          </section>
+        </div>
+      </main>
+
+      <footer class="app-footer">
+        <span>Đồ án Hệ thống Giao thông Thông minh (ITS) — Phát hiện đi sai làn đường</span>
+        <span>Phiên bản giao diện v1.0</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/main.js"></script>
+  <script src="/assets/js/detection.js"></script>
+</body>
 </html>
